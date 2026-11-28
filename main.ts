@@ -10,7 +10,7 @@
 // environment variables MAKEFUN_BOT_DIR and MAKEFUN_OUTPUT_DIR:
 //   mkdir -p out && MAKEFUN_BOT_DIR=. MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const botDir = process.env.MAKEFUN_BOT_DIR || "/bot";
@@ -24,6 +24,28 @@ if (!existsSync(source)) {
   process.exit(1);
 }
 
+// Check the list before handing it over: it must be an object whose "posts"
+// is an array of 1 to 15 post addresses. A malformed list copied blindly
+// would only be refused by the gate later, with no chance to mend it here.
+let list: unknown;
+try {
+  list = JSON.parse(readFileSync(source, "utf8"));
+} catch {
+  console.error("POSTS.json is not valid JSON");
+  process.exit(1);
+}
+const posts = (list as { posts?: unknown }).posts;
+if (!Array.isArray(posts) || posts.length < 1 || posts.length > 15) {
+  console.error("POSTS.json must name between 1 and 15 posts");
+  process.exit(1);
+}
+for (const address of posts) {
+  if (typeof address !== "string" || !/^https:\/\/(x|twitter)\.com\/[^/]+\/status\/\d+$/.test(address)) {
+    console.error("not a post address: " + String(address));
+    process.exit(1);
+  }
+}
+
 mkdirSync(outputDir, { recursive: true });
 copyFileSync(source, target);
-console.log("copied " + source + " -> " + target);
+console.log("copied " + posts.length + " posts: " + source + " -> " + target);
